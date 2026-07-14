@@ -113,6 +113,9 @@ def _print_report(report: ScoreReport, stats: ChartStats, color: bool) -> None:
     for rank, (placement, cost) in enumerate(report.best, start=1):
         print(f"  {rank:2d}. {_fmt_placement(placement, color)}  cost = {cost:.1f}")
     print()
+    worst_placement, worst_cost = report.worst
+    print(f"最悪配置: {_fmt_placement(worst_placement, color)}  cost = {worst_cost:.1f}")
+    print()
     if report.recommended:
         print("チケット推奨: YES")
     else:
