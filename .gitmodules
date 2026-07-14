@@ -1,0 +1,3 @@
+[submodule "bms2json"]
+	path = bms2json
+	url = git@github.com:signoiidx/bms2json.git
