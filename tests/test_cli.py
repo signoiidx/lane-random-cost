@@ -32,6 +32,30 @@ def test_stats_then_search(chart_path, tmp_path, capsys):
     assert "1048式 (2P)" in out
 
 
+def test_ticket_ranking(chart_path, tmp_path, capsys):
+    # 2 譜面目: 皿複合がレーン 7 に集中 (正規当たり) → チケットの効果は低い
+    events = [{"t": float(t), "lanes": [7], "scratch": True} for t in range(0, 3000, 200)]
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps({"chart_id": "normal-hit", "title": "Normal Hit", "events": events}))
+
+    assert main(["ticket", "1345672", str(chart_path), str(other)]) == 0
+    out = capsys.readouterr().out
+    assert "チケット逆引き: 1345672" in out
+    assert "対象譜面: 2" in out
+    # トリル譜面 (cli-test) が皿集中譜面より上位に来る
+    assert out.index("cli-test") < out.index("normal-hit")
+
+
+def test_ticket_accepts_stats_cache_and_directory(chart_path, tmp_path, capsys):
+    cache_dir = tmp_path / "caches"
+    cache_dir.mkdir()
+    assert main(["stats", str(chart_path), "-o", str(cache_dir / "cli-test.json")]) == 0
+    assert main(["ticket", "1345672", str(cache_dir)]) == 0
+    out = capsys.readouterr().out
+    assert "cli-test" in out
+    assert "対象譜面: 1" in out
+
+
 def test_presets(capsys):
     assert main(["presets"]) == 0
     out = capsys.readouterr().out

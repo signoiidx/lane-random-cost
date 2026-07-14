@@ -5,9 +5,11 @@
 - stats:   譜面イベント JSON → 統計キャッシュ JSON
 - search:  統計キャッシュ JSON → 全探索 → レポート出力 (重み変更時の再実行用)
 - convert: bms2json 出力 (notes 形式) → 譜面イベント JSON
+- ticket:  手持ちのチケット配置文字列に対して最も効果的な譜面をランキング (逆引き)
 - presets: 組み込み重みプリセットの一覧
 
 analyze / stats の譜面入力は events 形式・bms2json 形式のどちらでもよい (自動判別)。
+ticket の入力は統計キャッシュ・譜面 JSON・それらを含むディレクトリのいずれでもよい。
 """
 
 from __future__ import annotations
@@ -19,7 +21,14 @@ from pathlib import Path
 
 from .bms2json import convert as convert_bms2json
 from .bms2json import load_any_chart
-from .scoring import ScoreReport, ScoringParams, score_chart
+from .scoring import (
+    ScoreReport,
+    ScoringParams,
+    TicketReport,
+    evaluate_ticket,
+    rank_ticket_reports,
+    score_chart,
+)
 from .stats import ChartStats, StatsParams, compute_stats
 from .weights import builtin_presets, load_weights
 
@@ -70,6 +79,47 @@ def _print_report(report: ScoreReport, stats: ChartStats) -> None:
         print("チケット推奨: NO")
         for r in report.reasons:
             print(f"  - {r}")
+
+
+def _collect_ticket_inputs(inputs: list[str]) -> list[Path]:
+    """ファイル/ディレクトリの混在リストを JSON ファイルのリストに展開する。"""
+    paths: list[Path] = []
+    for raw in inputs:
+        path = Path(raw)
+        if path.is_dir():
+            paths.extend(sorted(path.glob("*.json")))
+        else:
+            paths.append(path)
+    return paths
+
+
+def _load_stats_any(path: Path, params: StatsParams) -> ChartStats:
+    """統計キャッシュ JSON / 譜面 JSON (events・bms2json) を自動判別して読む。"""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if "chord2" in data:
+        return ChartStats.from_dict(data)
+    return compute_stats(load_any_chart(path), params)
+
+
+def _print_ticket_ranking(
+    placement: str, reports: list[TicketReport], top_n: int
+) -> None:
+    print(f"=== チケット逆引き: {placement} ===")
+    if reports:
+        print(f"重み: {reports[0].weights_name} / 対象譜面: {len(reports)}")
+    print()
+    for rank, r in enumerate(reports[:top_n], start=1):
+        marks = []
+        if r.is_hit:
+            marks.append("当たり圏内")
+        if r.gain <= 0:
+            marks.append("正規/MIRROR の方が低コスト")
+        note = f"  [{', '.join(marks)}]" if marks else ""
+        print(f"{rank:2d}. {r.title or r.chart_id} ({r.chart_id}){note}")
+        print(f"    有効度 {r.effectiveness:+.1%}  "
+              f"チケット cost = {r.ticket_cost:.1f} (5040 中 {r.rank} 位)")
+        print(f"    正規 {r.normal_cost:.1f} / MIRROR {r.mirror_cost:.1f} / "
+              f"最良 {r.min_cost:.1f} / 期待値 {r.mean_cost:.1f}")
 
 
 def _add_scoring_args(p: argparse.ArgumentParser) -> None:
@@ -135,6 +185,21 @@ def main(argv: list[str] | None = None) -> int:
     p_search.add_argument("stats", help="統計キャッシュ JSON のパス")
     _add_scoring_args(p_search)
 
+    p_ticket = sub.add_parser(
+        "ticket", help="チケット配置文字列に対して最も効果的な譜面を逆引きランキング"
+    )
+    p_ticket.add_argument("placement", help="チケットの配置文字列 (例: 7156234)")
+    p_ticket.add_argument(
+        "inputs", nargs="+",
+        help="統計キャッシュ/譜面 JSON のパス、またはそれらを含むディレクトリ (混在可)",
+    )
+    p_ticket.add_argument("--weights", default="1048-1p",
+                          help="重みプリセット名または JSON パス (default: 1048-1p)")
+    p_ticket.add_argument("--top", type=int, default=10, help="表示する譜面数")
+    p_ticket.add_argument("--epsilon-ratio", type=float, default=0.05,
+                          help="当たり判定 ε = この値 × Gap")
+    _add_stats_args(p_ticket)
+
     sub.add_parser("presets", help="組み込み重みプリセットの一覧を表示")
 
     args = parser.parse_args(argv)
@@ -152,6 +217,22 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         print(f"{len(result['events'])} イベントを保存しました: {args.output}")
+        return 0
+
+    if args.command == "ticket":
+        paths = _collect_ticket_inputs(args.inputs)
+        if not paths:
+            print("入力に JSON ファイルが見つかりません", file=sys.stderr)
+            return 1
+        weights = load_weights(args.weights)
+        params = ScoringParams(epsilon_ratio=args.epsilon_ratio)
+        stats_params = _stats_params(args)
+        reports = [
+            evaluate_ticket(_load_stats_any(p, stats_params), weights,
+                            args.placement, params)
+            for p in paths
+        ]
+        _print_ticket_ranking(args.placement, rank_ticket_reports(reports), args.top)
         return 0
 
     if args.command == "stats":
