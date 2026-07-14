@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -25,6 +26,45 @@ from .weights import builtin_presets, load_weights
 
 HIST_BINS = 20
 HIST_WIDTH = 50
+
+# 実機の鍵盤色: 1,3,5,7 は白鍵、2,4,6 は黒鍵
+WHITE_KEY_LANES = frozenset("1357")
+_SGR_WHITE_KEY = "\x1b[30;107m"  # 白背景・黒文字
+_SGR_BLACK_KEY = "\x1b[97;40m"   # 黒背景・白文字
+_SGR_RESET = "\x1b[0m"
+
+
+def _enable_vt_mode() -> bool:
+    """コンソールで ANSI エスケープを使えるようにする (Windows は明示的な有効化が必要)。"""
+    if sys.platform != "win32":
+        return True
+    import ctypes
+
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+    mode = ctypes.c_uint32()
+    if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+        return False
+    enable_vt = 0x0004  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    return bool(kernel32.SetConsoleMode(handle, mode.value | enable_vt))
+
+
+def _use_color(mode: str) -> bool:
+    if mode == "always":
+        return True
+    if mode == "never" or os.environ.get("NO_COLOR"):
+        return False
+    return sys.stdout.isatty() and _enable_vt_mode()
+
+
+def _fmt_placement(placement: str, color: bool) -> str:
+    """配置文字列を鍵盤色 (白鍵=白背景黒文字 / 黒鍵=黒背景白文字) で色分けする。"""
+    if not color:
+        return placement
+    return "".join(
+        f"{_SGR_WHITE_KEY if ch in WHITE_KEY_LANES else _SGR_BLACK_KEY}{ch}{_SGR_RESET}"
+        for ch in placement
+    )
 
 
 def _histogram(costs: list[float]) -> str:
@@ -44,15 +84,15 @@ def _histogram(costs: list[float]) -> str:
     return "\n".join(lines)
 
 
-def _print_report(report: ScoreReport, stats: ChartStats) -> None:
+def _print_report(report: ScoreReport, stats: ChartStats, color: bool) -> None:
     print(f"=== {report.title or report.chart_id} ({report.chart_id}) ===")
     print(f"ノーツ数: {stats.note_count} / 重み: {report.weights_name}")
     print()
     print("コスト分布 (5040 配置):")
     print(f"  min = {report.min_cost:.1f}   E[cost] = {report.mean_cost:.1f}   "
           f"max = {report.max_cost:.1f}")
-    print(f"  正規 (1234567): {report.normal_cost:.1f}")
-    print(f"  MIRROR (7654321): {report.mirror_cost:.1f}")
+    print(f"  正規 ({_fmt_placement('1234567', color)}): {report.normal_cost:.1f}")
+    print(f"  MIRROR ({_fmt_placement('7654321', color)}): {report.mirror_cost:.1f}")
     print(f"  Gap (E[cost] - min): {report.gap:.1f}")
     print(f"  当たり率 (cost <= min + ε): {report.hit_rate:.2%} "
           f"({report.hit_count}/5040, ε = {report.epsilon:.1f})")
@@ -62,7 +102,7 @@ def _print_report(report: ScoreReport, stats: ChartStats) -> None:
     print()
     print(f"当たり配置 TOP{len(report.best)}:")
     for rank, (placement, cost) in enumerate(report.best, start=1):
-        print(f"  {rank:2d}. {placement}  cost = {cost:.1f}")
+        print(f"  {rank:2d}. {_fmt_placement(placement, color)}  cost = {cost:.1f}")
     print()
     if report.recommended:
         print("チケット推奨: YES")
@@ -82,6 +122,8 @@ def _add_scoring_args(p: argparse.ArgumentParser) -> None:
                    help="推奨条件: Gap/E[cost] の下限")
     p.add_argument("--hit-rate-max", type=float, default=0.05,
                    help="推奨条件: 当たり率の上限")
+    p.add_argument("--color", choices=("auto", "always", "never"), default="auto",
+                   help="配置文字列の鍵盤色表示 (default: auto = TTY のときのみ)")
 
 
 def _add_stats_args(p: argparse.ArgumentParser) -> None:
@@ -169,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
 
     weights = load_weights(args.weights)
     report = score_chart(stats, weights, _scoring_params(args))
-    _print_report(report, stats)
+    _print_report(report, stats, _use_color(args.color))
     return 0
 
 
