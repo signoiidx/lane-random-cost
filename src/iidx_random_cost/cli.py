@@ -221,7 +221,8 @@ def main(argv: list[str] | None = None) -> int:
     p_convert.add_argument("input", help="bms2json 出力 JSON のパス")
     p_convert.add_argument("-o", "--output", required=True, help="譜面イベント JSON の保存先")
     p_convert.add_argument("--chart-id", default=None, help="chart_id (default: source_file の stem)")
-    p_convert.add_argument("--title", default=None, help="title (default: source_file の stem)")
+    p_convert.add_argument("--title", default=None,
+                           help="title (default: BMS の #TITLE、なければ source_file の stem)")
 
     p_search = sub.add_parser("search", help="統計キャッシュから全探索してレポートを出力")
     p_search.add_argument("stats", help="統計キャッシュ JSON のパス")
