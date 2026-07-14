@@ -8,6 +8,7 @@
   "trill_same_hand_base": 1.5,
   "trill_same_hand_span": 0.4,
   "triple_same_hand_extra": 2.0,
+  "alt_split_bonus": -10.0,
   "scratch_by_lane": [1.8, 1.4, 1.1, 0.7, 0.6, 0.5, 0.4],
   "axis_by_lane": [1.6, 1.2, 1.0, 1.0, 1.0, 1.2, 1.5],
   "overrides": {

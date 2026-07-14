@@ -1,4 +1,5 @@
 from collections import Counter
+from dataclasses import replace
 
 from iidx_random_cost.search import (
     IDENTITY,
@@ -50,6 +51,48 @@ def test_enumerate_matches_cost_of():
     weights = load_weights("1048-1p")
     for perm, cost in enumerate_costs(stats, weights)[:100]:
         assert cost == cost_of(stats, weights, perm)
+
+
+def test_alt_chord_bonus_only_for_separable_split():
+    # デニム型 A={1,3,5,7} / B={2,4,6} の交互和音のみの譜面。
+    # A' と B' が連続レーン境界で分離できる配置だけにボーナスが乗る。
+    stats = make_stats(alt_chord={((1, 3, 5, 7), (2, 4, 6)): 10})
+    weights = load_weights("1048-1p")  # alt_split_bonus = -2.0
+    for perm, cost in enumerate_costs(stats, weights):
+        pa = {perm[i - 1] for i in (1, 3, 5, 7)}
+        pb = {perm[i - 1] for i in (2, 4, 6)}
+        split = max(pa) < min(pb) or max(pb) < min(pa)
+        expected = weights.alt_split_bonus * 10 if split else 0.0
+        assert cost == expected
+    # A が物理 1-4 & B が 5-7、または A が 4-7 & B が 1-3 の 2 × 4! × 3! = 288 通り
+    costs = [c for _, c in enumerate_costs(stats, weights)]
+    assert sum(1 for c in costs if c < 0) == 288
+
+
+def test_alt_chord_enumerate_matches_cost_of():
+    stats = make_stats(
+        chord2={(1, 2): 3},
+        alt_chord={((1, 3, 5, 7), (2, 4, 6)): 5, ((1, 2), (3, 4)): 2},
+    )
+    weights = load_weights("1048-1p")
+    for perm, cost in enumerate_costs(stats, weights):
+        assert cost == cost_of(stats, weights, perm)
+
+
+def test_alt_split_bonus_zero_is_regression_free():
+    # alt_split_bonus = 0 のとき、alt_chord の有無でコストが完全一致する
+    counters = dict(
+        chord2={(1, 2): 3, (3, 7): 2},
+        trill2={(4, 5): 10},
+        chord3={(1, 2, 3): 4},
+        scratch={2: 5},
+        axis={6: 7},
+    )
+    with_alt = make_stats(alt_chord={((1, 3, 5, 7), (2, 4, 6)): 9}, **counters)
+    without_alt = make_stats(**counters)
+    weights = replace(load_weights("1048-1p"), alt_split_bonus=0.0)
+    assert enumerate_costs(with_alt, weights) == enumerate_costs(without_alt, weights)
+    assert cost_of(with_alt, weights, IDENTITY) == cost_of(without_alt, weights, IDENTITY)
 
 
 def test_trill_chart_prefers_cross_hand():

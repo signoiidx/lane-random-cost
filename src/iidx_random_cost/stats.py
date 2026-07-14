@@ -23,6 +23,7 @@ class StatsParams:
     trill_window_ms: float = 130.0
     scratch_window_ms: float = 120.0
     axis_window_ms: float = 130.0
+    alt_window_ms: float = 450.0
 
 
 @dataclass
@@ -37,10 +38,17 @@ class ChartStats:
     chord3: Counter = field(default_factory=Counter)  # (i, j, k) -> 3 レーン同時回数
     scratch: Counter = field(default_factory=Counter)  # i -> 皿近接ノーツ数 S[i]
     axis: Counter = field(default_factory=Counter)  # i -> 連続打鍵回数 A[i]
+    # (A, B) -> 交互和音 (デニム型) の A → B → A 遷移回数。A, B はレーンの昇順
+    # タプルで、タプル比較で小さい方を先にして正規化する
+    alt_chord: Counter = field(default_factory=Counter)
 
     def to_dict(self) -> dict:
         def enc(counter: Counter) -> dict[str, int]:
             return {"-".join(map(str, k)) if isinstance(k, tuple) else str(k): v
+                    for k, v in sorted(counter.items())}
+
+        def enc_alt(counter: Counter) -> dict[str, int]:
+            return {"|".join("-".join(map(str, side)) for side in k): v
                     for k, v in sorted(counter.items())}
 
         return {
@@ -53,6 +61,7 @@ class ChartStats:
             "chord3": enc(self.chord3),
             "scratch": enc(self.scratch),
             "axis": enc(self.axis),
+            "alt_chord": enc_alt(self.alt_chord),
         }
 
     @classmethod
@@ -62,6 +71,12 @@ class ChartStats:
 
         def dec_lane(d: dict) -> Counter:
             return Counter({int(k): v for k, v in d.items()})
+
+        def dec_alt(d: dict) -> Counter:
+            return Counter({
+                tuple(tuple(map(int, side.split("-"))) for side in k.split("|")): v
+                for k, v in d.items()
+            })
 
         return cls(
             chart_id=data["chart_id"],
@@ -73,6 +88,8 @@ class ChartStats:
             chord3=dec_pairs(data["chord3"], 3),
             scratch=dec_lane(data["scratch"]),
             axis=dec_lane(data["axis"]),
+            # alt_chord 導入前のキャッシュ JSON も読めるようにする
+            alt_chord=dec_alt(data.get("alt_chord", {})),
         )
 
     def save(self, path: str | Path) -> None:
@@ -96,9 +113,27 @@ def compute_stats(chart: Chart, params: StatsParams | None = None) -> ChartStats
 
     hits: dict[int, list[float]] = {i: [] for i in LANES}
     scratch_times: list[float] = []
+    prev2 = prev1 = None  # 直前 2 イベント (交互和音判定用)
 
     for ev in chart.events:
         lanes = sorted(ev.lanes)
+
+        # 交互和音 (デニム型): 連続 3 イベントが和音集合 A → B → A と交互遷移し、
+        # A と B が互いに素・両方 2 レーン以上・各遷移間隔が窓内のとき 1 カウント。
+        # 皿単独イベント (鍵盤なし) は連鎖を切らずスキップする。
+        if lanes:
+            if (
+                prev2 is not None
+                and len(ev.lanes) >= 2
+                and len(prev1.lanes) >= 2
+                and ev.lanes == prev2.lanes
+                and ev.lanes.isdisjoint(prev1.lanes)
+                and prev1.t - prev2.t <= params.alt_window_ms
+                and ev.t - prev1.t <= params.alt_window_ms
+            ):
+                a, b = tuple(sorted(prev2.lanes)), tuple(sorted(prev1.lanes))
+                stats.alt_chord[(a, b) if a < b else (b, a)] += 1
+            prev2, prev1 = prev1, ev
         for pair in combinations(lanes, 2):
             stats.chord2[pair] += 1
         for tri in combinations(lanes, 3):
