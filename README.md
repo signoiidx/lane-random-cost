@@ -68,3 +68,7 @@ node convert.js input.bms output.json   # → analyze / stats / convert に渡�
 .venv\Scripts\python -m pytest      # テスト
 .venv\Scripts\ruff check .          # lint
 ```
+
+## ライセンス
+
+MIT License
