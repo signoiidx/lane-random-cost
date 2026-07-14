@@ -96,6 +96,12 @@ def _histogram(costs: list[float]) -> str:
 def _print_report(report: ScoreReport, stats: ChartStats, color: bool) -> None:
     print(f"=== {report.title or report.chart_id} ({report.chart_id}) ===")
     print(f"ノーツ数: {stats.note_count} / 重み: {report.weights_name}")
+    if stats.alt_chord:
+        top = ", ".join(
+            f"{'-'.join(map(str, a))}|{'-'.join(map(str, b))} ×{c}"
+            for (a, b), c in stats.alt_chord.most_common(3)
+        )
+        print(f"交互和音 (デニム型): {sum(stats.alt_chord.values())} 回 (上位: {top})")
     print()
     print("コスト分布 (5040 配置):")
     print(f"  min = {report.min_cost:.1f}   E[cost] = {report.mean_cost:.1f}   "
@@ -180,9 +186,14 @@ def _add_scoring_args(p: argparse.ArgumentParser) -> None:
 
 
 def _add_stats_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--trill-window", type=float, default=130.0, help="トリル判定時間窓 (ms)")
-    p.add_argument("--scratch-window", type=float, default=120.0, help="皿複合判定時間窓 (ms)")
-    p.add_argument("--axis-window", type=float, default=130.0, help="軸判定時間窓 (ms)")
+    p.add_argument("--trill-window", "--trill-window-ms", type=float, default=130.0,
+                   help="トリル判定時間窓 (ms)")
+    p.add_argument("--scratch-window", "--scratch-window-ms", type=float, default=120.0,
+                   help="皿複合判定時間窓 (ms)")
+    p.add_argument("--axis-window", "--axis-window-ms", type=float, default=130.0,
+                   help="軸判定時間窓 (ms)")
+    p.add_argument("--alt-window", "--alt-window-ms", type=float, default=450.0,
+                   help="交互和音 (デニム型) 判定時間窓 (ms)")
 
 
 def _stats_params(args: argparse.Namespace) -> StatsParams:
@@ -190,6 +201,7 @@ def _stats_params(args: argparse.Namespace) -> StatsParams:
         trill_window_ms=args.trill_window,
         scratch_window_ms=args.scratch_window,
         axis_window_ms=args.axis_window,
+        alt_window_ms=args.alt_window,
     )
 
 

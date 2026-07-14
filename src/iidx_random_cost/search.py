@@ -52,6 +52,10 @@ def cost_of(stats: ChartStats, weights: WeightTable, perm: tuple[int, ...]) -> f
         cost += w.scratch[perm[i - 1]] * c
     for i, c in stats.axis.items():
         cost += w.axis[perm[i - 1]] * c
+    for (ai, bi), c in stats.alt_chord.items():
+        pa = frozenset(perm[i - 1] for i in ai)
+        pb = frozenset(perm[i - 1] for i in bi)
+        cost += w.alt_split(pa, pb) * c
     return cost
 
 
@@ -69,6 +73,16 @@ def enumerate_costs(
     ]
     w_chord, w_trill, w_tri = weights.pair_chord, weights.pair_trill, weights.triple
     w_s, w_a = weights.scratch, weights.axis
+    # 交互和音: ボーナスが 0 なら項ごと省略 (既存コストとの完全一致を保つ)
+    w_alt = weights.alt_split_bonus
+    alt = (
+        [
+            (tuple(i - 1 for i in ai), tuple(i - 1 for i in bi), c)
+            for (ai, bi), c in stats.alt_chord.items()
+        ]
+        if w_alt
+        else []
+    )
 
     results = []
     for perm in permutations(LANES):
@@ -84,5 +98,10 @@ def enumerate_costs(
         for i, s, ax in lane_flat:
             p = perm[i]
             cost += w_s[p] * s + w_a[p] * ax
+        for ai, bi, c in alt:
+            pa = [perm[i] for i in ai]
+            pb = [perm[j] for j in bi]
+            if max(pa) < min(pb) or max(pb) < min(pa):
+                cost += w_alt * c
         results.append((perm, cost))
     return results

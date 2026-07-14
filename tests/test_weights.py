@@ -55,6 +55,34 @@ def test_overrides(tmp_path):
     assert table.triple[(1, 3, 5)] == 5.0
 
 
+def test_alt_split_bonus_loaded():
+    table = load_weights("1048-1p")
+    assert table.alt_split_bonus == -10.0
+
+
+def test_alt_split_bonus_backward_compat(tmp_path):
+    # キーのない既存/外部プリセットは 0.0 として扱う
+    cfg = json.loads((builtin_presets()["1048-1p"]).read_text(encoding="utf-8"))
+    del cfg["alt_split_bonus"]
+    path = tmp_path / "legacy.json"
+    path.write_text(json.dumps(cfg), encoding="utf-8")
+    assert load_weights(path).alt_split_bonus == 0.0
+
+
+def test_alt_split_only_for_separable_sets():
+    table = load_weights("1048-1p")
+    bonus = table.alt_split_bonus
+    assert bonus < 0
+    # 連続レーン境界で左右に分離できる場合のみボーナス (順序はどちらでも)
+    assert table.alt_split(frozenset({1, 3}), frozenset({5, 7})) == bonus
+    assert table.alt_split(frozenset({5, 7}), frozenset({1, 3})) == bonus
+    # ガチ割れ相当: {1,2,3} と {4,5,6,7} は境界 3|4 で分離できる
+    assert table.alt_split(frozenset({4, 5, 6, 7}), frozenset({1, 2, 3})) == bonus
+    # 交錯している場合は 0
+    assert table.alt_split(frozenset({1, 6}), frozenset({3, 5})) == 0.0
+    assert table.alt_split(frozenset({2, 4}), frozenset({3, 5})) == 0.0
+
+
 def test_unknown_preset():
     with pytest.raises(FileNotFoundError):
         load_weights("no-such-preset")

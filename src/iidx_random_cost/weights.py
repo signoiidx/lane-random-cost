@@ -29,6 +29,18 @@ class WeightTable:
     triple: dict[tuple[int, int, int], float]
     scratch: dict[int, float]
     axis: dict[int, float]
+    # 交互和音 (デニム型) の左右分割ボーナス (負の値でコスト減)
+    alt_split_bonus: float = 0.0
+
+    def alt_split(self, a: frozenset[int], b: frozenset[int]) -> float:
+        """物理レーン集合 a, b が手の分担境界で左右に分離できるときのみボーナスを返す。
+
+        ガチ割れでは奏者が譜面に合わせて手の境界を固定し直すため、
+        プリセットの left_hand ではなく連続レーン境界での分離可能性で判定する。
+        """
+        if max(a) < min(b) or max(b) < min(a):
+            return self.alt_split_bonus
+        return 0.0
 
 
 def builtin_presets() -> dict[str, Path]:
@@ -90,4 +102,6 @@ def _build(cfg: dict) -> WeightTable:
         triple=triple,
         scratch={i: float(cfg["scratch_by_lane"][i - 1]) for i in LANES},
         axis={i: float(cfg["axis_by_lane"][i - 1]) for i in LANES},
+        # キー欠損時は 0.0 (alt_split_bonus 導入前のプリセットとの後方互換)
+        alt_split_bonus=float(cfg.get("alt_split_bonus", 0.0)),
     )
