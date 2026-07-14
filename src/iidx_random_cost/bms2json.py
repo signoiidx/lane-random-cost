@@ -4,6 +4,7 @@ bms2json JSON の形式:
 
     {
       "source_file": "chart.bme",
+      "title": "Song Title (ANOTHER)",
       "player": "1",
       "notes": [
         {"time_ms": 1548, "lane": "1", "end_time_ms": null},
@@ -12,6 +13,7 @@ bms2json JSON の形式:
       ]
     }
 
+- ``title`` は BMS の #TITLE ヘッダの値 (未定義なら null。古い bms2json 出力にはキー自体がない)。
 - ``lane`` は "1".."7" (鍵盤) または "SC" (皿)。
 - 同一 ``time_ms`` のノーツは 1 つのイベントにまとめる。
 - ``end_time_ms`` (ロングノーツ終端) は現行の events スキーマが未対応のため破棄する。
@@ -64,7 +66,7 @@ def convert(data: dict, chart_id: str | None = None, title: str | None = None) -
     stem = Path(data.get("source_file", "unknown")).stem
     return {
         "chart_id": chart_id or stem,
-        "title": title or stem,
+        "title": title or data.get("title") or stem,
         "events": events,
     }
 

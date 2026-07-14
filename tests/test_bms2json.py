@@ -39,6 +39,16 @@ def test_convert_ids_from_source_file():
     assert named["title"] == "My Title"
 
 
+def test_convert_title_from_bms_header():
+    data = bms2json_data([]) | {"title": "灼熱Beach Side Bunny (ANOTHER)"}
+    result = convert(data)
+    assert result["title"] == "灼熱Beach Side Bunny (ANOTHER)"
+    # 引数指定が最優先
+    assert convert(data, title="Override")["title"] == "Override"
+    # #TITLE 未定義 (null) は stem にフォールバック
+    assert convert(bms2json_data([]) | {"title": None})["title"] == "song(ANOTHER7)"
+
+
 def test_convert_warns_on_long_notes():
     data = bms2json_data([
         {"time_ms": 0, "lane": "SC", "end_time_ms": 500},
@@ -67,13 +77,15 @@ def bms2json_path(tmp_path):
     ]
     notes += [{"time_ms": 4000 + t, "lane": "SC", "end_time_ms": None} for t in range(0, 2000, 250)]
     path = tmp_path / "song.bms2json.json"
-    path.write_text(json.dumps(bms2json_data(notes)), encoding="utf-8")
+    data = bms2json_data(notes) | {"title": "Song Title (ANOTHER)"}
+    path.write_text(json.dumps(data), encoding="utf-8")
     return path
 
 
 def test_load_any_chart_bms2json(bms2json_path):
     chart = load_any_chart(bms2json_path)
     assert chart.chart_id == "song(ANOTHER7)"
+    assert chart.title == "Song Title (ANOTHER)"
     assert chart.note_count == 40
     assert all(e.scratch for e in chart.events if not e.lanes)
 
@@ -104,5 +116,5 @@ def test_cli_convert(bms2json_path, tmp_path, capsys):
 def test_cli_analyze_accepts_bms2json(bms2json_path, capsys):
     assert main(["analyze", str(bms2json_path)]) == 0
     out = capsys.readouterr().out
-    assert "song(ANOTHER7)" in out
+    assert "=== Song Title (ANOTHER) (song(ANOTHER7)) ===" in out
     assert "チケット推奨" in out
