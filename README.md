@@ -7,8 +7,15 @@ beatmania IIDX の譜面に対してランダム配置(レーン順列 7! = 5040
 ## セットアップ
 
 ```console
+git clone --recurse-submodules git@github.com:signoiidx/iidx-random-cost.git
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
+```
+
+クローン済みの場合はサブモジュールを初期化する:
+
+```console
+git submodule update --init
 ```
 
 ## 使い方
@@ -32,6 +39,17 @@ iidx-random-cost convert chart.bms2json.json -o chart.events.json
 サンプルは `examples/generate_sample.py` で生成できる。
 bms2json の出力 JSON も `analyze` / `stats` に直接渡せる (自動判別。
 ロングノーツ終端 `end_time_ms` は現状破棄される)。
+
+## BMS ファイルからの変換 (bms2json サブモジュール)
+
+BMS ファイル自体のパースには [bms2json](https://github.com/signoiidx/bms2json)
+をサブモジュール (`bms2json/`) として同梱している。Node.js が必要。
+
+```console
+cd bms2json
+npm install
+node convert.js input.bms output.json   # → analyze / stats / convert に渡せる notes 形式
+```
 
 ## 出力例
 
