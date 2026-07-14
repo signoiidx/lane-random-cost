@@ -22,11 +22,16 @@ iidx-random-cost search stats.json --weights 1048-2p
 
 # 組み込み重みプリセット一覧
 iidx-random-cost presets
+
+# bms2json 出力 (notes 形式) をイベント列 JSON に変換
+iidx-random-cost convert chart.bms2json.json -o chart.events.json
 ```
 
 入力はチャート内レーン (1..7) と皿のタイムスタンプ付きイベント列 JSON
 (形式は `src/iidx_random_cost/events.py` の docstring を参照)。
 サンプルは `examples/generate_sample.py` で生成できる。
+bms2json の出力 JSON も `analyze` / `stats` に直接渡せる (自動判別。
+ロングノーツ終端 `end_time_ms` は現状破棄される)。
 
 ## 出力例
 

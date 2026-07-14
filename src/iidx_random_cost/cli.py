@@ -4,15 +4,21 @@
 - analyze: 譜面イベント JSON → 統計集計 → 全探索 → レポート出力 (検証用)
 - stats:   譜面イベント JSON → 統計キャッシュ JSON
 - search:  統計キャッシュ JSON → 全探索 → レポート出力 (重み変更時の再実行用)
+- convert: bms2json 出力 (notes 形式) → 譜面イベント JSON
 - presets: 組み込み重みプリセットの一覧
+
+analyze / stats の譜面入力は events 形式・bms2json 形式のどちらでもよい (自動判別)。
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from pathlib import Path
 
-from .events import load_chart
+from .bms2json import convert as convert_bms2json
+from .bms2json import load_any_chart
 from .scoring import ScoreReport, ScoringParams, score_chart
 from .stats import ChartStats, StatsParams, compute_stats
 from .weights import builtin_presets, load_weights
@@ -109,15 +115,21 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_analyze = sub.add_parser("analyze", help="譜面イベント JSON を解析してレポートを出力")
-    p_analyze.add_argument("chart", help="正規化イベント列 JSON のパス")
+    p_analyze.add_argument("chart", help="正規化イベント列または bms2json 出力 JSON のパス")
     p_analyze.add_argument("--save-stats", metavar="PATH", help="統計キャッシュの保存先")
     _add_stats_args(p_analyze)
     _add_scoring_args(p_analyze)
 
     p_stats = sub.add_parser("stats", help="統計集計のみ実行しキャッシュ JSON を保存")
-    p_stats.add_argument("chart", help="正規化イベント列 JSON のパス")
+    p_stats.add_argument("chart", help="正規化イベント列または bms2json 出力 JSON のパス")
     p_stats.add_argument("-o", "--output", required=True, help="統計キャッシュの保存先")
     _add_stats_args(p_stats)
+
+    p_convert = sub.add_parser("convert", help="bms2json 出力を譜面イベント JSON に変換")
+    p_convert.add_argument("input", help="bms2json 出力 JSON のパス")
+    p_convert.add_argument("-o", "--output", required=True, help="譜面イベント JSON の保存先")
+    p_convert.add_argument("--chart-id", default=None, help="chart_id (default: source_file の stem)")
+    p_convert.add_argument("--title", default=None, help="title (default: source_file の stem)")
 
     p_search = sub.add_parser("search", help="統計キャッシュから全探索してレポートを出力")
     p_search.add_argument("stats", help="統計キャッシュ JSON のパス")
@@ -133,14 +145,23 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{name}: {table.name} ({path})")
         return 0
 
+    if args.command == "convert":
+        data = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        result = convert_bms2json(data, chart_id=args.chart_id, title=args.title)
+        Path(args.output).write_text(
+            json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        print(f"{len(result['events'])} イベントを保存しました: {args.output}")
+        return 0
+
     if args.command == "stats":
-        stats = compute_stats(load_chart(args.chart), _stats_params(args))
+        stats = compute_stats(load_any_chart(args.chart), _stats_params(args))
         stats.save(args.output)
         print(f"統計キャッシュを保存しました: {args.output}")
         return 0
 
     if args.command == "analyze":
-        stats = compute_stats(load_chart(args.chart), _stats_params(args))
+        stats = compute_stats(load_any_chart(args.chart), _stats_params(args))
         if args.save_stats:
             stats.save(args.save_stats)
     else:  # search
