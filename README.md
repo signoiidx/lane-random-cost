@@ -1,0 +1,44 @@
+# iidx-random-cost
+
+beatmania IIDX の譜面に対してランダム配置(レーン順列 7! = 5040 通り)ごとの難易度コストを評価し、RANDOM LANE TICKET が有効な「チケット推奨譜面」を検索するツール。
+
+設計の詳細は [docs/design.md](docs/design.md) を参照。
+
+## セットアップ
+
+```console
+python -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+```
+
+## 使い方
+
+```console
+# 譜面イベント JSON を解析してレポート出力 (統計キャッシュも保存)
+iidx-random-cost analyze examples/sample_chart.json --save-stats stats.json
+
+# 重みを変えて再探索 (統計の再集計は不要)
+iidx-random-cost search stats.json --weights 1048-2p
+
+# 組み込み重みプリセット一覧
+iidx-random-cost presets
+```
+
+入力はチャート内レーン (1..7) と皿のタイムスタンプ付きイベント列 JSON
+(形式は `src/iidx_random_cost/events.py` の docstring を参照)。
+サンプルは `examples/generate_sample.py` で生成できる。
+
+## 出力例
+
+- コスト分布 (min / 期待値 / max、ヒストグラム)
+- 正規・MIRROR のコストと Gap (`E[cost] − min`)
+- 当たり率 (`P(cost ≤ min + ε)`)
+- 当たり配置 TOP N (配置文字列: 物理レーン位置ごとの元レーン、例 `7156234`)
+- チケット推奨判定
+
+## 開発
+
+```console
+.venv\Scripts\python -m pytest      # テスト
+.venv\Scripts\ruff check .          # lint
+```

@@ -1,0 +1,156 @@
+"""コマンドラインインターフェース。
+
+サブコマンド:
+- analyze: 譜面イベント JSON → 統計集計 → 全探索 → レポート出力 (検証用)
+- stats:   譜面イベント JSON → 統計キャッシュ JSON
+- search:  統計キャッシュ JSON → 全探索 → レポート出力 (重み変更時の再実行用)
+- presets: 組み込み重みプリセットの一覧
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from .events import load_chart
+from .scoring import ScoreReport, ScoringParams, score_chart
+from .stats import ChartStats, StatsParams, compute_stats
+from .weights import builtin_presets, load_weights
+
+HIST_BINS = 20
+HIST_WIDTH = 50
+
+
+def _histogram(costs: list[float]) -> str:
+    lo, hi = min(costs), max(costs)
+    if hi <= lo:
+        return "  (全配置が同一コスト)"
+    width = (hi - lo) / HIST_BINS
+    bins = [0] * HIST_BINS
+    for c in costs:
+        idx = min(int((c - lo) / width), HIST_BINS - 1)
+        bins[idx] += 1
+    peak = max(bins)
+    lines = []
+    for i, n in enumerate(bins):
+        bar = "#" * round(n / peak * HIST_WIDTH)
+        lines.append(f"  {lo + i * width:10.1f} | {bar} {n}")
+    return "\n".join(lines)
+
+
+def _print_report(report: ScoreReport, stats: ChartStats) -> None:
+    print(f"=== {report.title or report.chart_id} ({report.chart_id}) ===")
+    print(f"ノーツ数: {stats.note_count} / 重み: {report.weights_name}")
+    print()
+    print("コスト分布 (5040 配置):")
+    print(f"  min = {report.min_cost:.1f}   E[cost] = {report.mean_cost:.1f}   "
+          f"max = {report.max_cost:.1f}")
+    print(f"  正規 (1234567): {report.normal_cost:.1f}")
+    print(f"  MIRROR (7654321): {report.mirror_cost:.1f}")
+    print(f"  Gap (E[cost] - min): {report.gap:.1f}")
+    print(f"  当たり率 (cost <= min + ε): {report.hit_rate:.2%} "
+          f"({report.hit_count}/5040, ε = {report.epsilon:.1f})")
+    print()
+    print("ヒストグラム:")
+    print(_histogram(report.costs))
+    print()
+    print(f"当たり配置 TOP{len(report.best)}:")
+    for rank, (placement, cost) in enumerate(report.best, start=1):
+        print(f"  {rank:2d}. {placement}  cost = {cost:.1f}")
+    print()
+    if report.recommended:
+        print("チケット推奨: YES")
+    else:
+        print("チケット推奨: NO")
+        for r in report.reasons:
+            print(f"  - {r}")
+
+
+def _add_scoring_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--weights", default="1048-1p",
+                   help="重みプリセット名または JSON パス (default: 1048-1p)")
+    p.add_argument("--top", type=int, default=10, help="表示する上位配置数")
+    p.add_argument("--epsilon-ratio", type=float, default=0.05,
+                   help="当たり判定 ε = この値 × Gap")
+    p.add_argument("--gap-ratio", type=float, default=0.15,
+                   help="推奨条件: Gap/E[cost] の下限")
+    p.add_argument("--hit-rate-max", type=float, default=0.05,
+                   help="推奨条件: 当たり率の上限")
+
+
+def _add_stats_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--trill-window", type=float, default=130.0, help="トリル判定時間窓 (ms)")
+    p.add_argument("--scratch-window", type=float, default=120.0, help="皿複合判定時間窓 (ms)")
+    p.add_argument("--axis-window", type=float, default=130.0, help="軸判定時間窓 (ms)")
+
+
+def _stats_params(args: argparse.Namespace) -> StatsParams:
+    return StatsParams(
+        trill_window_ms=args.trill_window,
+        scratch_window_ms=args.scratch_window,
+        axis_window_ms=args.axis_window,
+    )
+
+
+def _scoring_params(args: argparse.Namespace) -> ScoringParams:
+    return ScoringParams(
+        epsilon_ratio=args.epsilon_ratio,
+        gap_ratio_min=args.gap_ratio,
+        hit_rate_max=args.hit_rate_max,
+        top_n=args.top,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="iidx-random-cost",
+        description="IIDX ランダム配置コスト評価・RANDOM LANE TICKET 推奨譜面検索",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_analyze = sub.add_parser("analyze", help="譜面イベント JSON を解析してレポートを出力")
+    p_analyze.add_argument("chart", help="正規化イベント列 JSON のパス")
+    p_analyze.add_argument("--save-stats", metavar="PATH", help="統計キャッシュの保存先")
+    _add_stats_args(p_analyze)
+    _add_scoring_args(p_analyze)
+
+    p_stats = sub.add_parser("stats", help="統計集計のみ実行しキャッシュ JSON を保存")
+    p_stats.add_argument("chart", help="正規化イベント列 JSON のパス")
+    p_stats.add_argument("-o", "--output", required=True, help="統計キャッシュの保存先")
+    _add_stats_args(p_stats)
+
+    p_search = sub.add_parser("search", help="統計キャッシュから全探索してレポートを出力")
+    p_search.add_argument("stats", help="統計キャッシュ JSON のパス")
+    _add_scoring_args(p_search)
+
+    sub.add_parser("presets", help="組み込み重みプリセットの一覧を表示")
+
+    args = parser.parse_args(argv)
+
+    if args.command == "presets":
+        for name, path in builtin_presets().items():
+            table = load_weights(name)
+            print(f"{name}: {table.name} ({path})")
+        return 0
+
+    if args.command == "stats":
+        stats = compute_stats(load_chart(args.chart), _stats_params(args))
+        stats.save(args.output)
+        print(f"統計キャッシュを保存しました: {args.output}")
+        return 0
+
+    if args.command == "analyze":
+        stats = compute_stats(load_chart(args.chart), _stats_params(args))
+        if args.save_stats:
+            stats.save(args.save_stats)
+    else:  # search
+        stats = ChartStats.load(args.stats)
+
+    weights = load_weights(args.weights)
+    report = score_chart(stats, weights, _scoring_params(args))
+    _print_report(report, stats)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

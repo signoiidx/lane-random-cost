@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "iidx-random-cost"
+version = "0.1.0"
+description = "beatmania IIDX のランダム配置ごとの難易度コストを評価し、RANDOM LANE TICKET が有効な譜面を検索する"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+iidx-random-cost = "iidx_random_cost.cli:main"
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/iidx_random_cost"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
