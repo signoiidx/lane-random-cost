@@ -10,6 +10,7 @@ beatmania IIDX の譜面に対してランダム配置(レーン順列 7! = 5040
 
 ```console
 # セットアップ (依存はゼロ、dev ツールのみ)
+git submodule update --init                                    # bms2json/ を取得
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
 
@@ -26,6 +27,8 @@ python -m venv .venv
 ```
 
 ランタイム依存は標準ライブラリのみ(意図的)。NumPy 等の導入はパフォーマンス上の必要が生じてからにする。Windows コンソールで日本語出力が化ける場合は `PYTHONIOENCODING=utf-8` を設定する。
+
+`bms2json/` は BMS ファイルを notes 形式 JSON に変換する Node.js 製 CLI([signoiidx/bms2json](https://github.com/signoiidx/bms2json))の git サブモジュール。本体 (Python) からは実行時に参照せず、上流の変換ツールとして手動で使う(`cd bms2json && npm install && node convert.js input.bms output.json`)。変更はサブモジュール側リポジトリで行い、ここではコミット参照のみ更新する。
 
 ## アーキテクチャ
 

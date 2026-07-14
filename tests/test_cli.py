@@ -56,6 +56,21 @@ def test_ticket_accepts_stats_cache_and_directory(chart_path, tmp_path, capsys):
     assert "対象譜面: 1" in out
 
 
+def test_analyze_color_always(chart_path, capsys):
+    assert main(["analyze", str(chart_path), "--color", "always"]) == 0
+    out = capsys.readouterr().out
+    # 白鍵 (1,3,5,7) は白背景黒文字、黒鍵 (2,4,6) は黒背景白文字
+    assert "\x1b[30;107m1\x1b[0m" in out
+    assert "\x1b[97;40m2\x1b[0m" in out
+
+
+def test_analyze_no_color_when_not_tty(chart_path, capsys):
+    assert main(["analyze", str(chart_path)]) == 0
+    out = capsys.readouterr().out
+    assert "\x1b[" not in out
+    assert "1234567" in out
+
+
 def test_presets(capsys):
     assert main(["presets"]) == 0
     out = capsys.readouterr().out
