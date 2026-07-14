@@ -6,6 +6,9 @@ build/
 .pytest_cache/
 .ruff_cache/
 
+.claude/worktrees/
+
 # 実譜面 JSON はコミットしない (テストデータの持ち方は別途検討)
 examples/*.json
+*.json
 !examples/sample_chart.json
