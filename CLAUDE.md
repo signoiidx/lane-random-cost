@@ -41,8 +41,9 @@ stats.py    [2] 統計集計: chord2/trill2/chord3/scratch(S[i])/axis(A[i]) → 
 weights.py      重みテーブル: presets/*.json のヒューリスティックパラメータから
                 物理レーン組ごとの重みを展開 (overrides で個別上書き可)
 search.py   [3] 5040 全探索。cost(π) = 統計量 × 重みの線形和 (ノーツ数に依存しない)
-scoring.py  [4] Gap・当たり率・正規/MIRROR 比較とチケット推奨判定
-cli.py          argparse サブコマンド (analyze / stats / search / presets)
+scoring.py  [4] Gap・当たり率・正規/MIRROR 比較とチケット推奨判定、
+                チケット逆引き (配置文字列 → 有効な譜面のランキング)
+cli.py          argparse サブコマンド (analyze / stats / search / ticket / convert / presets)
 ```
 
 ### 重要な規約
@@ -55,6 +56,6 @@ cli.py          argparse サブコマンド (analyze / stats / search / presets)
 
 ## 現状と今後 (設計書 9 章のマイルストーン)
 
-済: 統計集計+キャッシュ、5040 全探索、スコアリング・推奨判定、検証用 CLI(マイルストーン 1, 2, 4 相当)、bms2json 出力の取り込み(`bms2json.py` + `convert` サブコマンド。`analyze`/`stats` は自動判別で直接受け付ける)。
+済: 統計集計+キャッシュ、5040 全探索、スコアリング・推奨判定、検証用 CLI(マイルストーン 1, 2, 4 相当)、bms2json 出力の取り込み(`bms2json.py` + `convert` サブコマンド。`analyze`/`stats` は自動判別で直接受け付ける)、チケット逆引き(`ticket` サブコマンド。有効度 = (min(正規, MIRROR) − チケット cost) / E[cost] の降順で譜面をランキング。マイルストーン 6)。
 未: 既知の当たり乱譜面での重みチューニング(マイルストーン 3)、☆11・☆12 全譜面のバッチ実行(マイルストーン 5)。重みプリセットの初期値はヒューリスティックであり、検証に基づく調整が前提。
 既知の制限: bms2json のロングノーツ終端 `end_time_ms` は events スキーマ未対応のため破棄する。皿ホールド中に絡む鍵盤が皿共起 S[i] から漏れる可能性があり、対応する場合は events スキーマの拡張(例: `scratch_hold_end`)が必要(設計判断は保留中)。

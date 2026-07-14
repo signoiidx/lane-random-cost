@@ -27,6 +27,9 @@ iidx-random-cost analyze examples/sample_chart.json --save-stats stats.json
 # 重みを変えて再探索 (統計の再集計は不要)
 iidx-random-cost search stats.json --weights 1048-2p
 
+# 手持ちのチケット配置に最も効果的な譜面を逆引き (統計キャッシュ/譜面 JSON/ディレクトリ混在可)
+iidx-random-cost ticket 7156234 stats/ chart.json
+
 # 組み込み重みプリセット一覧
 iidx-random-cost presets
 

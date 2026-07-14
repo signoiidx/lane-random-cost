@@ -1,6 +1,13 @@
 from collections import Counter
 
-from iidx_random_cost.scoring import ScoringParams, score_chart
+import pytest
+
+from iidx_random_cost.scoring import (
+    ScoringParams,
+    evaluate_ticket,
+    rank_ticket_reports,
+    score_chart,
+)
 from iidx_random_cost.stats import ChartStats, StatsParams
 from iidx_random_cost.weights import load_weights
 
@@ -50,3 +57,47 @@ def test_normal_best_chart_never_recommended():
     report = score_chart(stats, load_weights("1048-1p"), lenient)
     assert not report.recommended
     assert any("正規" in r for r in report.reasons)
+
+
+def test_evaluate_ticket_best_placement():
+    # 1-2 トリル譜面に、1 と 2 を両手に分ける配置のチケットを使う → 最良
+    stats = make_stats(trill2={(1, 2): 100})
+    report = evaluate_ticket(stats, load_weights("1048-1p"), "1345672")
+    assert report.ticket_cost == report.min_cost == 30.0
+    assert report.rank == 1
+    assert report.is_hit
+    assert report.baseline_cost == 150.0  # 正規 = MIRROR = 150
+    assert report.gain == 120.0
+    assert report.effectiveness > 0
+
+
+def test_evaluate_ticket_normal_placement_has_no_gain():
+    stats = make_stats(trill2={(1, 2): 100})
+    report = evaluate_ticket(stats, load_weights("1048-1p"), "1234567")
+    assert report.ticket_cost == report.normal_cost == 150.0
+    assert report.gain == 0.0
+    assert report.effectiveness == 0.0
+    assert report.rank > 1
+
+
+def test_rank_ticket_reports_orders_by_effectiveness():
+    weights = load_weights("1048-1p")
+    # トリル譜面はこのチケットで大きく改善、皿集中譜面は正規の方が良い
+    trill_chart = make_stats(trill2={(1, 2): 100})
+    trill_chart.chart_id = "trill"
+    scratch_chart = make_stats(scratch={7: 100})
+    scratch_chart.chart_id = "scratch"
+    reports = [
+        evaluate_ticket(scratch_chart, weights, "1345672"),
+        evaluate_ticket(trill_chart, weights, "1345672"),
+    ]
+    ranked = rank_ticket_reports(reports)
+    assert [r.chart_id for r in ranked] == ["trill", "scratch"]
+    assert ranked[0].effectiveness > 0
+    assert ranked[1].gain < 0  # 正規 (chart 7 → 物理 7) の方が低コスト
+
+
+def test_evaluate_ticket_rejects_invalid_placement():
+    stats = make_stats(trill2={(1, 2): 100})
+    with pytest.raises(ValueError):
+        evaluate_ticket(stats, load_weights("1048-1p"), "1234566")
