@@ -44,9 +44,7 @@ class Chart:
         return sum(len(e.lanes) for e in self.events) + sum(1 for e in self.events if e.scratch)
 
 
-def load_chart(path: str | Path) -> Chart:
-    path = Path(path)
-    data = json.loads(path.read_text(encoding="utf-8"))
+def chart_from_dict(data: dict, default_chart_id: str = "") -> Chart:
     events = []
     for raw in data["events"]:
         lanes = frozenset(int(x) for x in raw.get("lanes", []))
@@ -55,7 +53,13 @@ def load_chart(path: str | Path) -> Chart:
         events.append(Event(t=float(raw["t"]), lanes=lanes, scratch=bool(raw.get("scratch", False))))
     events.sort(key=lambda e: e.t)
     return Chart(
-        chart_id=data.get("chart_id", path.stem),
+        chart_id=data.get("chart_id", default_chart_id),
         title=data.get("title", ""),
         events=events,
     )
+
+
+def load_chart(path: str | Path) -> Chart:
+    path = Path(path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return chart_from_dict(data, default_chart_id=path.stem)
