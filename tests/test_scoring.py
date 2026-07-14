@@ -28,6 +28,8 @@ def test_report_basic_metrics():
     assert report.gap == report.mean_cost - report.min_cost > 0
     assert len(report.costs) == 5040
     assert report.best[0][1] == report.min_cost
+    assert report.worst[1] == report.max_cost
+    assert sorted(report.worst[0]) == list("1234567")
 
 
 def test_hit_rate_counts_near_best():

@@ -45,6 +45,7 @@ class ScoreReport:
     hit_count: int
     hit_rate: float
     best: list[tuple[str, float]]  # (配置文字列, cost) 上位
+    worst: tuple[str, float]  # (配置文字列, cost) 最悪
     costs: list[float]  # ヒストグラム用の全コスト
     recommended: bool = False
     reasons: list[str] = field(default_factory=list)
@@ -68,6 +69,7 @@ def score_chart(
 
     ranked = sorted(results, key=lambda pc: pc[1])
     best = [(placement_string(p), c) for p, c in ranked[: params.top_n]]
+    worst = (placement_string(ranked[-1][0]), ranked[-1][1])
 
     report = ScoreReport(
         chart_id=stats.chart_id,
@@ -83,6 +85,7 @@ def score_chart(
         hit_count=hit_count,
         hit_rate=hit_count / len(costs),
         best=best,
+        worst=worst,
         costs=costs,
     )
 
